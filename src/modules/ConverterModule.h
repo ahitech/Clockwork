@@ -39,6 +39,8 @@ const uint32	GREGORIAN_YEAR_CHG	= 'GYCH';
 const uint32	HEBREW_YEAR_CHG		= 'HYCH';
 const uint32	GREGORIAN_MONTH_CHG = 'GMCH';
 const uint32	HEBREW_MONTH_CHG	= 'HMCH';
+const uint32	GREGORIAN_DAY_CHG	= 'GDCH';
+const uint32	HEBREW_DAY_CHG		= 'HDCH';
 
 class NumbersTextControl : public BTextControl {
 public:
@@ -53,20 +55,25 @@ public:
 	virtual void AttachedToWindow();
 	virtual void MessageReceived(BMessage* in);
 	virtual status_t SetMessage(BMessage* message) {
-		fToSetUponChange = message; return B_OK;
+		fToSendUponChange = message; return B_OK;
 	}
+	virtual void SetMaxValue(int value) { fMaxValue = value; }
+	virtual void SetMinValue(int value = 0) { fMinValue = value; }
 	void SetStringToReplace(const char* );
 	void SetHandler (BHandler* in) {
 		fTarget = in;
 	}
-	virtual void KeyDown(const char* bytes, int32 numBytes);
+
 private:
 	char buffer[50];
+	BString fOldValue;
 	uint fAllowedDigits;
 	bool fSanitizing;
 	BMessage* fToSendUponChange;
 	BHandler* fTarget;
 	void SanitizeText();
+	int fMaxValue;		/// 0 = no max value
+	int fMinValue;		/// Default = 0
 };
 
 
@@ -103,6 +110,9 @@ private:
 	BString fGregorianDateString;
 	BString fHebrewDateString;
 	JewishCalendar fJewishCalendar;
+	
+	void SetToHebrewDate(HebrewDate in);
+	void SetToGregorianDate(GregorianDate in);
 	
 	void Init();
 	void InitializeDateFields();
