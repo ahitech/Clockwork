@@ -271,12 +271,20 @@ void ConverterModuleView::AttachedToWindow()
 }
 
 void ConverterModuleView::MessageReceived(BMessage* in) {
+	fprintf(stderr, "Message received!\n");
+	fflush(stderr);
 	switch (in->what) {
 		case CONVERT_TO_GREGORIAN:
 			printf("Going to convert to Gregorian!\n");
 			break;
 		case CONVERT_TO_HEBREW:
 			printf("Going to convert to Hebrew!\n");
+			break;
+		case GREGORIAN_DAY_CHG:
+			printf("Gregorian day was changed!\n");
+			break;
+		case HEBREW_DAY_CHG:
+			printf("Hebrew day was changed!\n");
 			break;
 		case GREGORIAN_YEAR_CHG:
 		{
@@ -317,8 +325,23 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 			break;
 		}
 		case GREGORIAN_MONTH_CHG:
-//			BuildGregorianDaysMenus(gregorianYear, gregorianMonth);
+		{
+			fprintf(stderr, "Gregorian month was changed!\n");
+			fflush(stderr);
+			int newMonth;
+			if (B_OK != in->FindInt32("Month", &newMonth) ||
+				newMonth < 1 ||
+				newMonth > 12)
+			{
+				return;
+			}
+			fprintf(stderr, "New month is '%d'\n", newMonth);
+			fflush(stderr);
+			fGregorianDate.month = newMonth;
+			BuildGregorianDaysMenus(fGregorianDate.year,
+				fGregorianDate.month);
 			break;
+		}
 		default:
 			BBox::MessageReceived(in);
 	}
@@ -327,8 +350,9 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 void ConverterModuleView::InitializeDatesToToday()
 {
 	fGregorianDate = GregorianDate(std::time(nullptr));
-	fHebrewDate = fJewishCalendar.ToHebrewDate(fGregorianDate);
-	InitializeDateFields();
+//	fHebrewDate = fJewishCalendar.ToHebrewDate(fGregorianDate);
+	SetToGregorianDate(fGregorianDate);
+	SetToHebrewDate(fHebrewDate);
 	this->Invalidate();
 }
 
@@ -338,9 +362,10 @@ void ConverterModuleView::SetToHebrewDate(HebrewDate in)
 	this->fGregorianDate = this->fJewishCalendar.ToGregorianDate(in);
 	sprintf(buffer, "%4d", fGregorianDate.year);
 	fGYear->SetText(buffer);
+	BuildGregorianMonthsMenu();
 	fGMonth->Menu()->FindItem(GregorianMonthNames[fGregorianDate.month].String())->SetMarked(true);
-	sprintf(buffer, "%d", fGregorianDate.day);
-	fGDays->FindItem(buffer)->SetMarked(true);
+	BuildGregorianDaysMenus((uint)fGregorianDate.year, (uint)fGregorianDate.month);
+	SelectDay(fGDays, fGregorianDate.day);
 }
 
 void ConverterModuleView::SetToGregorianDate(GregorianDate in)
@@ -351,8 +376,11 @@ void ConverterModuleView::SetToGregorianDate(GregorianDate in)
 	fHYear->SetText(buffer);
 	BuildHebrewMonthsMenu(static_cast<uint>(fHebrewDate.Year()));
 	fHMonth->Menu()->FindItem(JewishMonths[fHebrewDate.Month()].name.String())->SetMarked(true);
-	sprintf(buffer, "%d", fHebrewDate.Day());
-	fHDays->FindItem(buffer)->SetMarked(true);
+	BuildHebrewDaysMenus(static_cast<uint>(fHebrewDate.Year()),
+						 static_cast<uint>(fHebrewDate.Month()));	
+	// Set correct day
+	SelectDay(fHDays, fHebrewDate.Day());
+	
 }
 
 void ConverterModuleView::InitializeDateFields()
@@ -448,7 +476,38 @@ void ConverterModuleView::BuildHebrewDaysMenus(uint hebrewYear, uint hebrewMonth
 			dayItem->SetMarked(true);
 		}
 	}
+	if (fHDays->FindMarked() == nullptr) {
+		dayItem = fHDays->ItemAt(0);
+		if (dayItem != nullptr) {
+			dayItem->SetMarked(true);
+		}
+	}
 	fHDays->SetTargetForItems(this);
+}
+
+void ConverterModuleView::SelectDay(BPopUpMenu* menu, int dayIn)
+{
+	if (menu == nullptr) return;
+	int limit = menu->CountItems();
+	BMenuItem* item;
+	BMessage* message;
+	int counter = 0;
+	int day = 0;
+	
+	while (counter < limit) {
+		item = menu->ItemAt(counter);
+		if (item == nullptr) { return; }
+		message = item->Message();
+		if (message == nullptr) { return; }
+		if (B_OK != message->FindInt32("Day", &day)) { return; }
+		if (day == dayIn) {
+			item->SetMarked(true);
+			return;
+		} else {
+			counter++;
+		}
+	}
+	// If no corresponding day was found, do nothing.
 }
 
 void ConverterModuleView::BuildGregorianDaysMenus(uint year, uint month)
@@ -466,6 +525,12 @@ void ConverterModuleView::BuildGregorianDaysMenus(uint year, uint month)
 		dayItem = new BMenuItem(buffer, toSend);
 		fGDays->AddItem(dayItem);
 		if (selectedItem == i) {
+			dayItem->SetMarked(true);
+		}
+	}
+	if (fGDays->FindMarked() == nullptr) {
+		dayItem = fGDays->ItemAt(0);
+		if (dayItem != nullptr) {
 			dayItem->SetMarked(true);
 		}
 	}

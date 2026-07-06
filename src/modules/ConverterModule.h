@@ -124,6 +124,7 @@ private:
 	void BuildGregorianDaysMenus(uint gregorianYear, uint gregorianMonth);
 	void ClearMenu(BMenu* );
 	int FindCurrentlySelectedItem(BPopUpMenu*, const char* string);
+	void SelectDay(BPopUpMenu* menu, int day);
 };
 
 
