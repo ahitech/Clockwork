@@ -257,6 +257,11 @@ void ConverterModuleView::AttachedToWindow()
 	fToGregorian->SetTarget(this);
 	fToHebrew->SetTarget(this);
 	
+	fHMonths->SetTargetForItems(this);
+	fGMonths->SetTargetForItems(this);
+	fHDays->SetTargetForItems(this);
+	fGDays->SetTargetForItems(this);
+	
 	toSend = new BMessage(HEBREW_YEAR_CHG);
 	toSend->AddInt32("Year", fHebrewDate.Year());
 	fHYear->SetStringToReplace("Year");
@@ -407,7 +412,12 @@ void ConverterModuleView::BuildHebrewMonthsMenu(uint hebrewYear)
 			}
 		}
 	}
-	fHMonths->SetTargetForItems(this);
+	if (Window() != nullptr) {
+		status_t status = fHMonths->SetTargetForItems(this);
+		fprintf(stderr, "SetTargetForItems fHMonths: %s\n", strerror(status));
+	} else {
+		fprintf(stderr, "No Window yet, cannot set fHMonths menu item targets\n");
+	}
 }
 
 /**
@@ -440,7 +450,7 @@ void ConverterModuleView::BuildGregorianMonthsMenu() {
 	// Basically, here I would clear the menu and recreate it,
 	// but since in gregorian calendar all years have the same months,
 	// I'm going to reuse current menu.
-	//	ClearMenu(fGMonths);
+	ClearMenu(fGMonths);
 	
 	int selectedItem = FindCurrentlySelectedItem(fGMonths, "Month");
 	if (selectedItem == -1) { selectedItem = 1; }
@@ -455,7 +465,12 @@ void ConverterModuleView::BuildGregorianMonthsMenu() {
 			monthItem->SetMarked(true);
 		}
 	}
-	fGMonths->SetTargetForItems(this);
+	if (Window() != nullptr) {
+		status_t status = fGMonths->SetTargetForItems(this);
+		fprintf(stderr, "SetTargetForItems fGMonths: %s\n", strerror(status));
+	} else {
+		fprintf(stderr, "No Window yet, cannot set fGMonths menu item targets\n");
+	}
 }
 
 void ConverterModuleView::BuildHebrewDaysMenus(uint hebrewYear, uint hebrewMonth)
@@ -482,7 +497,12 @@ void ConverterModuleView::BuildHebrewDaysMenus(uint hebrewYear, uint hebrewMonth
 			dayItem->SetMarked(true);
 		}
 	}
-	fHDays->SetTargetForItems(this);
+	if (Window() != nullptr) {
+		status_t status = fHDays->SetTargetForItems(this);
+		fprintf(stderr, "SetTargetForItems fHDays: %s\n", strerror(status));
+	} else {
+		fprintf(stderr, "No Window yet, cannot set menu item targets\n");
+	}
 }
 
 void ConverterModuleView::SelectDay(BPopUpMenu* menu, int dayIn)
@@ -534,7 +554,12 @@ void ConverterModuleView::BuildGregorianDaysMenus(uint year, uint month)
 			dayItem->SetMarked(true);
 		}
 	}
-	fGDays->SetTargetForItems(this);
+	if (Window() != nullptr) {
+		status_t status = fGDays->SetTargetForItems(this);
+		fprintf(stderr, "SetTargetForItems fGDays: %s\n", strerror(status));
+	} else {
+		fprintf(stderr, "No Window yet, cannot set menu item targets\n");
+	}
 }
 
 void ConverterModuleView::ClearMenu(BMenu* in)
