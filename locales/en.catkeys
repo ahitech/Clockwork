@@ -1,5 +1,4 @@
-1	English	application/x-vnd.clockwork-app	780100678
-Judaic major	NextHolidayModule		Judaic major
+1	English	application/x-vnd.clockwork-app	3758087724
 Purim	JewishCalendar		Purim
 June	JewishCalendar		June
 Tomorrow	NextHolidayModule		Tomorrow
@@ -11,6 +10,7 @@ On %d of %s, %d	NextHolidayModule		On %d of %s, %d
 No month	JewishCalendar		No month
 Kislev	HebrewDate		Kislev
 January	NextHolidayModule		January
+Year	ConverterModule		Year
 Recalculate at midnight	NextHolidayModule		Recalculate at midnight
 May	NextHolidayModule		May
 Rememberance day	NextHolidayModule		Rememberance day
@@ -34,6 +34,7 @@ Sivan	HebrewDate		Sivan
 Yitzhak Rabin memorial day	JewishCalendar		Yitzhak Rabin memorial day
 Adar II	HebrewDate		Adar II
 Hol HaMoed Sukkot	JewishCalendar		Hol HaMoed Sukkot
+Shushan Purim	JewishCalendar		Shushan Purim
 Cheshvan	HebrewDate		Cheshvan
 August	JewishCalendar		August
 %d of %s, %d	TodayModuleView		%d of %s, %d
@@ -42,6 +43,7 @@ Today	TodayModuleView		Today
 Next Hebrew Holiday	NextHolidayModule		Next Hebrew Holiday
 Yom Yerushalayim	JewishCalendar		Yom Yerushalayim
 March	JewishCalendar		March
+Month	ConverterModule		Month
 Hol HaMoed Pesach	JewishCalendar		Hol HaMoed Pesach
 Civil holiday	NextHolidayModule		Civil holiday
 Tonight	NextHolidayModule		Tonight
@@ -57,8 +59,10 @@ Shavuot second day	JewishCalendar		Shavuot second day
 Sivan	JewishCalendar		Sivan
 December	NextHolidayModule		December
 Simchat Torah	JewishCalendar		Simchat Torah
+Hebrew:	ConverterModule		Hebrew:
 Yom HaShoah	JewishCalendar		Yom HaShoah
 Kislev	JewishCalendar		Kislev
+Day	ConverterModule		Day
 Pesach	JewishCalendar		Pesach
 Judaic minor	NextHolidayModule		Judaic minor
 July	NextHolidayModule		July
@@ -94,13 +98,14 @@ Iyar	JewishCalendar		Iyar
 Av	HebrewDate		Av
 Elul	HebrewDate		Elul
 Adar I	JewishCalendar		Adar I
-Shushan_Purim	JewishCalendar		Shushan_Purim
 Shevi'i shel Pesach	JewishCalendar		Shevi'i shel Pesach
 Chol HaMoed	NextHolidayModule		Chol HaMoed
 Erev Shavuot	JewishCalendar		Erev Shavuot
 October	JewishCalendar		October
 February	JewishCalendar		February
+Gregorian:	ConverterModule		Gregorian:
 Tu BeAv	JewishCalendar		Tu BeAv
+Judaic Major	NextHolidayModule		Judaic Major
 Rosh HaShana second day	JewishCalendar		Rosh HaShana second day
 April	NextHolidayModule		April
 Av	JewishCalendar		Av

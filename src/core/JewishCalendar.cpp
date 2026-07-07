@@ -227,27 +227,58 @@ int JewishCalendar::DaysInHebrewMonth(uint year, uint month) const
 			|| hdate_get_hday(&currentMonth) != 1) {
 		return 0;
 	}
+	
+	fprintf(stderr, "Calculating days for month %d of year %d.\n",
+		currentMonth.hd_mon, currentMonth.hd_year);
+	fflush (stderr);
 
 	uint nextYear = year;
 	uint nextMonth = month + 1;
-
-	if (nextMonth > 14) {
-		nextMonth = 1;
-		nextYear++;
-	}
-
 	hdate_struct nextMonthDate;
 	hdate_set_hdate(&nextMonthDate, 1, nextMonth, nextYear);
-
-	if ((uint)hdate_get_hyear(&nextMonthDate) != nextYear
-			|| (uint)hdate_get_hmonth(&nextMonthDate) != nextMonth
-			|| hdate_get_hday(&nextMonthDate) != 1) {
-		return 0;
+	
+	int year_type = currentMonth.hd_year_type;
+	
+	if (month == 12)		// Elul
+	{
+		nextMonth = 1;
+		nextYear++;
+		hdate_set_hdate(&nextMonthDate, 1, nextMonth, nextYear);
 	}
+	
+	if (month == 14)		// Adar II
+	{
+		nextMonth = 7;
+		hdate_set_hdate(&nextMonthDate, 1, nextMonth, nextYear);
+	}
+//		if (year_type >= 1 && year_type <= 7) {		// 12 months year
+//			nextMonth = 1;
+//			nextYear++;
+//			hdate_set_hdate(&nextMonthDate, 1, nextMonth, nextYear);
+//			
+//			fprintf (stderr, "Special case of Elul. Year type: %d. Next month is %d, next year is %d.\n",
+//				year_type, nextMonth, nextYear);
+//			fflush (stderr);
+//		} else {
+//			nextMonth = 13;
+//			hdate_set_hdate(&nextMonthDate, 1, nextMonth, nextYear);
+//			fprintf (stderr, "Special case of Elul. Year type: %d. Next month is %d, next year is %d.\n",
+//				year_type, nextMonth, nextYear);
+//			fflush (stderr);
+//		}
+//	}
+
+//	if ((uint)hdate_get_hyear(&nextMonthDate) != nextYear
+//			|| (uint)hdate_get_hmonth(&nextMonthDate) != nextMonth
+//			|| hdate_get_hday(&nextMonthDate) != 1) {
+//		return 0;
+//	}
 
 	const int days = hdate_get_julian(&nextMonthDate)
 		- hdate_get_julian(&currentMonth);
-
+	fprintf (stderr, "Difference is %d days.\n",
+				days);
+			fflush (stderr);
 	return days;
 }
 
