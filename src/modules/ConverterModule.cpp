@@ -280,9 +280,11 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 	switch (in->what) {
 		case CONVERT_TO_GREGORIAN:
 			printf("Going to convert to Gregorian!\n");
+			SetToHebrewDate(fHebrewDate);
 			break;
 		case CONVERT_TO_HEBREW:
 			printf("Going to convert to Hebrew!\n");
+			SetToGregorianDate(fGregorianDate);
 			break;
 		case GREGORIAN_DAY_CHG:
 		{
