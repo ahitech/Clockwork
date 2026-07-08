@@ -132,7 +132,12 @@ void NumbersTextControl::SanitizeText()
 	TextView()->Select(fAllowedDigits, fAllowedDigits);
 	fOldValue = clean;
 	if (fToSendUponChange != nullptr) {
-		int newValue = std::stoi(clean.String());
+		int newValue = 0;
+		if (clean.Length() != 0) {
+			newValue = std::stoi(clean.String());
+		} else {
+			newValue = 0;
+		}
 		fToSendUponChange->ReplaceInt32(buffer, newValue);
 	}
 	if (fTarget != nullptr) {
@@ -303,8 +308,8 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 			printf("Hebrew day was changed!\n");
 			int32 newDay;
 			in->FindInt32("Day", &newDay);
-//			fHebrewDate.SetDay(newDay);
-//			fprintf(stderr, "New day is %d\n", newDay);
+			fHebrewDate.SetDay(newDay);
+			fprintf(stderr, "New day is %d\n", newDay);
 			fflush(stderr);
 			break;
 		}
@@ -369,8 +374,8 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 			{
 				return;
 			}
-//			fprintf(stderr, "New month is '%d'\n", newMonth);
-//			fflush(stderr);
+			fprintf(stderr, "New month is '%d'\n", newMonth);
+			fflush(stderr);
 			fHebrewDate.SetMonth(newMonth);
 			BuildHebrewDaysMenus(fHebrewDate.Year(), fHebrewDate.Month());
 			break;
@@ -452,10 +457,10 @@ void ConverterModuleView::BuildHebrewMonthsMenu(uint hebrewYear)
 {
 	BMenuItem* monthItem;
 	ClearMenu(fHMonths);
-	int selectedItem = FindCurrentlySelectedItem(fHMonths, "Month");
-	fprintf(stderr, "Currently selected month is %s (%d).\n", JewishMonths[selectedItem].name.String(), selectedItem);
-			fflush(stderr);
-	if (selectedItem == -1) { selectedItem = 1; }
+//	int selectedItem = FindCurrentlySelectedItem(fHMonths, "Month");
+//	fprintf(stderr, "Currently selected month is %s (%d).\n", JewishMonths[selectedItem].name.String(), selectedItem);
+//			fflush(stderr);
+//	if (selectedItem == -1) { selectedItem = 1; }
 
 	// Hebrew months menu
 	for (int i = 1; i <= 14; i++) {
@@ -466,7 +471,7 @@ void ConverterModuleView::BuildHebrewMonthsMenu(uint hebrewYear)
 //			fprintf(stderr, "Creating menuItem for month %s (%d).\n", JewishMonths[i].name.String(), i);
 //			fflush(stderr);
 			fHMonths->AddItem(monthItem);
-			if (selectedItem == i) {
+			if (fHebrewDate.Month() == i) {
 //				fprintf(stderr, "\tSelecting month %s (%d).\n", JewishMonths[i].name.String(), i);
 //				fflush(stderr);
 				monthItem->SetMarked(true);
@@ -517,8 +522,8 @@ void ConverterModuleView::BuildGregorianMonthsMenu() {
 	// I'm going to reuse current menu.
 	ClearMenu(fGMonths);
 	
-	int selectedItem = FindCurrentlySelectedItem(fGMonths, "Month");
-	if (selectedItem == -1) { selectedItem = 1; }
+//	int selectedItem = FindCurrentlySelectedItem(fGMonths, "Month");
+//	if (selectedItem == -1) { selectedItem = 1; }
 	
 	// Gregorian menu
 	for (int i=1; i<=12; i++) {
@@ -526,7 +531,7 @@ void ConverterModuleView::BuildGregorianMonthsMenu() {
 		message->AddInt32("Month", i);
 		monthItem = new BMenuItem(GregorianMonthNames[i].String(), message);
 		fGMonths->AddItem(monthItem);
-		if (i == selectedItem) {
+		if (fGregorianDate.month == i) {
 			monthItem->SetMarked(true);
 		}
 	}
