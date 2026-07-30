@@ -65,6 +65,7 @@ NextHolidayModule::NextHolidayModule(BMessage* in) :
 {
 	SetFlags(Flags() | B_PULSE_NEEDED);
 	Init();
+	AddDragger();
 }
 
 NextHolidayModule::~NextHolidayModule() {
