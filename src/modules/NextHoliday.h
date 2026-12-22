@@ -61,14 +61,11 @@ private:
 	void Init();
 	void AddDragger();
 	int FindNextHolidayId(const GregorianDate& from, Direction) const;
-	bool FindHolidayByIdNearDate(int holidayId, const GregorianDate& nearDate,
-		GregorianDate& outDate) const;
 	void UpdateThirdLine() const;
 	
 	GregorianDate fToday;
 	mutable GregorianDate	fNextHolidayDate;
 	int fSelectedOffset;	// 0 - nearest holiday, 1 - next, etc.
-	mutable int fSelectedHolidayId;
 	JewishCalendar fJewishCalendar;
 	rgb_color fViewColor;
 	
