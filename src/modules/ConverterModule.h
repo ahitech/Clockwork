@@ -84,8 +84,10 @@ public:
 	ConverterModuleView(BMessage* in);
 	~ConverterModuleView() {};
 	
-	void MessageReceived(BMessage* in);
-	void AttachedToWindow();
+	void MessageReceived(BMessage* in) override;
+	void AttachedToWindow() override;
+	status_t Archive(BMessage* into, bool deep = true) const override;
+	static BArchivable* Instantiate(BMessage* from);
 
 private:
 	BButton* fToGregorian;

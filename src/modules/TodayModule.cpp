@@ -26,22 +26,29 @@ TodayModuleView::TodayModuleView(BRect frame) :
 		 B_TRANSLATE("Today"),
 		 B_FOLLOW_H_CENTER | B_FOLLOW_V_CENTER,
 		 B_WILL_DRAW | B_FULL_UPDATE_ON_RESIZE | B_FRAME_EVENTS | B_PULSE_NEEDED ),
-	contentView(nullptr)
+	contentView(nullptr),
+	fTodayStringView(nullptr),
+	fLastUpdate(0)
 {
 	Init();
 	AddDragger();
 }
 
 TodayModuleView::TodayModuleView(BMessage* in) :
-	BBox(in)
+	BBox(in),
+	contentView(nullptr),
+	fTodayStringView(nullptr),
+	fLastUpdate(0)
 {
-	SetFlags(Flags() | B_PULSE_NEEDED);
+	SetFlags(Flags() | B_PULSE_NEEDED | B_WILL_DRAW | B_FULL_UPDATE_ON_RESIZE);
 	Init();
-	contentView->SetViewColor(B_TRANSPARENT_COLOR);
-	contentView->SetLowColor(B_TRANSPARENT_COLOR);
-	contentView->SetHighColor(B_TRANSPARENT_COLOR);
-	fTodayStringView->SetViewColor(B_TRANSPARENT_COLOR);
-	fTodayStringView->SetLowColor(B_TRANSPARENT_COLOR);
+	// Keep opaque colors so the view background is properly cleared when
+	// redrawing (important for replicants on the Desktop).
+	contentView->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	contentView->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	fTodayStringView->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	fTodayStringView->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	UpdateContent();
 }
 
 void TodayModuleView::AddDragger() {
@@ -75,8 +82,8 @@ void TodayModuleView::Init() {
 	contentView->SetLayout(mainLayout);
 	
 	fTodayStringView = new BStringView("Today", "Today");
-	fTodayStringView->SetViewColor(B_TRANSPARENT_COLOR);
-	fTodayStringView->SetLowColor(B_TRANSPARENT_COLOR);
+	fTodayStringView->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	fTodayStringView->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
 	BLayoutItem* layoutItem = mainLayout->AddView(fTodayStringView);
 	layoutItem->SetExplicitAlignment(BAlignment(B_ALIGN_HORIZONTAL_CENTER, B_ALIGN_TOP));
 	
@@ -86,29 +93,28 @@ void TodayModuleView::Init() {
 void TodayModuleView::AttachedToWindow()
 {
 	BView* parent = Parent();
-	if ( Parent() )
-      SetViewColor(Parent()->ViewColor());
+	if (Parent())
+		SetViewColor(Parent()->ViewColor());
 	BBox::AttachedToWindow();
 	if (Window() != NULL) {
 		Window()->SetPulseRate(60 * 1000000LL);	// Once a minute
 	}
+	// Ensure a fresh, fully recalculated display when attached (including
+	// when a replicant is loaded from an archived message on boot).
+	UpdateContent();
 }
 
 void TodayModuleView::Pulse()
 {
-	GregorianDate today(std::time(nullptr));
-
-	if (today.year != fToday.year
-			|| today.month != fToday.month
-			|| today.day != fToday.day)
-	{
-		fToday = today;
+	time_t now = std::time(nullptr);
+	// Refresh every 5 minutes (300 seconds), recalculating the Hebrew date.
+	if (fLastUpdate == 0 || (now - fLastUpdate) >= 300) {
 		UpdateContent();
-		Invalidate();
 	}
 }
 
 void TodayModuleView::UpdateContent() {
+	fToday = GregorianDate(std::time(nullptr));
 	char buffer[100];
 	HebrewDate Hdate =
 			fJewishCalendar.ToHebrewDate(fToday);
@@ -116,10 +122,17 @@ void TodayModuleView::UpdateContent() {
 			Hdate.Day(), JewishMonths[Hdate.Month()].name.String(),
 			Hdate.Year());
 	fTodayStringView->SetText(buffer);
+	fLastUpdate = std::time(nullptr);
+
+	// Clean the view contents and redraw with the correct result.
+	if (contentView != nullptr) {
+		contentView->Invalidate();
+	}
+	fTodayStringView->Invalidate();
 	Invalidate();
 }
 
-status_t TodayModuleView::Archive(BMessage* into, bool deep = true) const
+status_t TodayModuleView::Archive(BMessage* into, bool deep) const
 {
 	status_t toReturn = BBox::Archive(into, deep);	
 	if (toReturn != B_OK) {

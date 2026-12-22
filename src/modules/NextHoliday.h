@@ -20,6 +20,7 @@
 const uint32	PrevHolidayMessage	= 'pHDM';
 const uint32	NextHolidayMessage 	= 'nHDM';
 const uint32	ToggleDateLanguage	= 'tDLg';
+const uint32	kDiasporaChanged	= 'DspC';
 
 enum class Direction {
 	PREVIOUS = -1
@@ -60,11 +61,14 @@ private:
 	void Init();
 	void AddDragger();
 	int FindNextHolidayId(const GregorianDate& from, Direction) const;
-	void UpdateThirdLine();
+	bool FindHolidayByIdNearDate(int holidayId, const GregorianDate& nearDate,
+		GregorianDate& outDate) const;
+	void UpdateThirdLine() const;
 	
 	GregorianDate fToday;
-	GregorianDate	fNextHolidayDate;
+	mutable GregorianDate	fNextHolidayDate;
 	int fSelectedOffset;	// 0 - nearest holiday, 1 - next, etc.
+	mutable int fSelectedHolidayId;
 	JewishCalendar fJewishCalendar;
 	rgb_color fViewColor;
 	
@@ -76,7 +80,7 @@ private:
 	ClickableStringView* fThirdLine;
 	BStringView* fFourthLine;
 	BCheckBox*	 fUpdateOnMidnight;
-	bool fShownGregorianDate;
+	BCheckBox*	 fDiasporaCheckBox;
+	mutable bool fShownGregorianDate;
 	Direction fDirection;
 };
-

@@ -32,6 +32,7 @@ private:
     BString fDateString;
     BStringView* fTodayStringView;
     BView* contentView;
+    time_t fLastUpdate;
     
     void UpdateContent();
     void Init();

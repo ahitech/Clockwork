@@ -66,6 +66,13 @@ NextHolidayModule::NextHolidayModule(BMessage* in) :
 	SetFlags(Flags() | B_PULSE_NEEDED);
 	Init();
 	AddDragger();
+
+	// Restore Diaspora setting (default is checked).
+	bool diaspora = true;
+	if (in->FindBool("diaspora", &diaspora) == B_OK && fDiasporaCheckBox != nullptr) {
+		fDiasporaCheckBox->SetValue(diaspora ? B_CONTROL_ON : B_CONTROL_OFF);
+	}
+	UpdateCurrentHoliday(fToday, fDirection);
 }
 
 NextHolidayModule::~NextHolidayModule() {
@@ -85,6 +92,9 @@ status_t NextHolidayModule::Archive(BMessage* out, bool deep) const
 	if (toReturn != B_OK) { return toReturn; }
 	out->AddString("add_on", "application/x-vnd.clockwork-app");
 	out->AddString("class", "NextHolidayModule");
+	if (fDiasporaCheckBox != nullptr) {
+		out->AddBool("diaspora", fDiasporaCheckBox->Value() == B_CONTROL_ON);
+	}
 	return B_OK;
 }
 
@@ -111,6 +121,7 @@ void NextHolidayModule::Init()
 
 	fToday = GregorianDate(std::time(nullptr));
 	fSelectedOffset = 0;
+	fSelectedHolidayId = 0;
 
 	fPrevHolidayButton = new BButton("Prev Holiday", "<",
 		new BMessage(PrevHolidayMessage));
@@ -133,6 +144,10 @@ void NextHolidayModule::Init()
 	fUpdateOnMidnight = new BCheckBox("Recalculate at midnight",
 			B_TRANSLATE("Recalculate at midnight"),
 			NULL);
+	fDiasporaCheckBox = new BCheckBox("Diaspora",
+			B_TRANSLATE("Diaspora"),
+			new BMessage(kDiasporaChanged));
+	fDiasporaCheckBox->SetValue(B_CONTROL_ON);
 
 	BRect content = Bounds();
 	content.InsetBy(6, 6);
@@ -161,6 +176,7 @@ void NextHolidayModule::Init()
 	textLayout->AddView(fThirdLine);
 	textLayout->AddView(fFourthLine);
 	textLayout->AddView(fUpdateOnMidnight);
+	textLayout->AddView(fDiasporaCheckBox);
 	
 	mainLayout->AddView(textView, 1.0f);
 	
@@ -182,6 +198,8 @@ void NextHolidayModule::AttachedToWindow()
 	}
 	fNextHolidayButton->SetTarget(this);
 	fPrevHolidayButton->SetTarget(this);
+	if (fDiasporaCheckBox != nullptr)
+		fDiasporaCheckBox->SetTarget(this);
 	UpdateThirdLine();
 }
 
@@ -216,9 +234,10 @@ int NextHolidayModule::FindNextHolidayId(const GregorianDate& from, Direction di
 	struct tm tempTM = TMFromGregorianDate(from);
 	time_t	timeSinceEpoch;
 	int holiday = 0;
-	static int counter = 0;
 	char buffer[30];
 	hdate_struct tempHDate;
+	const int diaspora = (fDiasporaCheckBox != nullptr
+		&& fDiasporaCheckBox->Value() == B_CONTROL_ON) ? 1 : 0;
 	
 	do
 	{
@@ -229,20 +248,20 @@ int NextHolidayModule::FindNextHolidayId(const GregorianDate& from, Direction di
 			dateChange = 1;
 		}
 		tempTM.tm_mday += dateChange;
-		counter += dateChange;
 
 		timeSinceEpoch = mktime(&tempTM);
 		hdate_set_gdate(&tempHDate,
 						tempTM.tm_mday,
 						tempTM.tm_mon + 1,
 						tempTM.tm_year + 1900);
-		holiday = hdate_get_holyday (&tempHDate, 1);		// Diaspora		
+		holiday = hdate_get_holyday (&tempHDate, diaspora);
 	} while (holiday == 0);
 	
 	HebrewDate Hdate(tempHDate.hd_year, tempHDate.hd_mon, tempHDate.hd_day);
 	
 	
 	fNextHolidayDate = fJewishCalendar.ToGregorianDate(Hdate);
+	fSelectedHolidayId = holiday;
 		
 	switch (holidayNames[holiday].first) {
 		case RELIGIOUS_MAJOR:
@@ -273,24 +292,108 @@ int NextHolidayModule::FindNextHolidayId(const GregorianDate& from, Direction di
 	fFirstLine->SetText(holidayNames[holiday].second);
 	
 	
-	
-	switch (counter) {
-		case 0: 
-			fFourthLine->SetText(B_TRANSLATE("Tonight"));
-			break;
-		case 1:
-			fFourthLine->SetText(B_TRANSLATE("Tomorrow"));
-			break;
-		default:
-			sprintf(buffer, B_TRANSLATE("In %d days"), counter);
-			fFourthLine->SetText(buffer);
-			break;
-	};	
+	// Always show the difference relative to today's date.
+	int days = DaysBetween(fToday, fNextHolidayDate);
+	if (days == 0) {
+		fFourthLine->SetText(B_TRANSLATE("Tonight"));
+	} else if (days == 1) {
+		fFourthLine->SetText(B_TRANSLATE("Tomorrow"));
+	} else if (days == -1) {
+		sprintf(buffer, B_TRANSLATE("Yesterday"));
+		fFourthLine->SetText(buffer);
+	} else if (days > 1) {
+		sprintf(buffer, B_TRANSLATE("In %d days"), days);
+		fFourthLine->SetText(buffer);
+	} else {
+		sprintf(buffer, B_TRANSLATE("%d days ago"), -days);
+		fFourthLine->SetText(buffer);
+	}
 	UpdateThirdLine();
 	return holiday;
 }		
 		
-void NextHolidayModule::UpdateThirdLine()
+bool NextHolidayModule::FindHolidayByIdNearDate(int holidayId,
+	const GregorianDate& nearDate, GregorianDate& outDate) const
+{
+	if (holidayId == 0)
+		return false;
+
+	const int diaspora = (fDiasporaCheckBox != nullptr
+		&& fDiasporaCheckBox->Value() == B_CONTROL_ON) ? 1 : 0;
+
+	// 1) Prefer the same holiday ID on the exact same date (common case).
+	{
+		hdate_struct hs;
+		hdate_set_gdate(&hs, nearDate.day, nearDate.month, nearDate.year);
+		if (hdate_get_holyday(&hs, diaspora) == holidayId) {
+			outDate = nearDate;
+			return true;
+		}
+	}
+
+	// 2) Same holiday ID near the selected date (handles small date shifts).
+	const int kWindowDays = 60;
+	for (int delta = 1; delta <= kWindowDays; delta++) {
+		for (int sign = -1; sign <= 1; sign += 2) {
+			int d = delta * sign;
+			struct tm tmDate = TMFromGregorianDate(nearDate);
+			tmDate.tm_mday += d;
+			time_t t = mktime(&tmDate);
+			struct tm normalized;
+			localtime_r(&t, &normalized);
+
+			hdate_struct hs;
+			hdate_set_gdate(&hs,
+				normalized.tm_mday,
+				normalized.tm_mon + 1,
+				normalized.tm_year + 1900);
+			int found = hdate_get_holyday(&hs, diaspora);
+			if (found == holidayId) {
+				outDate = GregorianDateFromTm(normalized);
+				return true;
+			}
+		}
+	}
+
+	// 3) Fallback for mode-specific holidays (e.g. Acharon shel Pesach / Shavuot
+	// 2nd day / Sukkot 2nd day / Simchat Torah in Israel): pick the holiday in
+	// the new mode on the same date if any, otherwise the nearest holiday by
+	// date. This keeps the selection anchored to the same holiday period and
+	// avoids jumping to an unrelated "closest upcoming" holiday.
+	{
+		hdate_struct hs;
+		hdate_set_gdate(&hs, nearDate.day, nearDate.month, nearDate.year);
+		if (hdate_get_holyday(&hs, diaspora) != 0) {
+			outDate = nearDate;
+			return true;
+		}
+	}
+
+	for (int delta = 1; delta <= kWindowDays; delta++) {
+		for (int sign = -1; sign <= 1; sign += 2) {
+			int d = delta * sign;
+			struct tm tmDate = TMFromGregorianDate(nearDate);
+			tmDate.tm_mday += d;
+			time_t t = mktime(&tmDate);
+			struct tm normalized;
+			localtime_r(&t, &normalized);
+
+			hdate_struct hs;
+			hdate_set_gdate(&hs,
+				normalized.tm_mday,
+				normalized.tm_mon + 1,
+				normalized.tm_year + 1900);
+			if (hdate_get_holyday(&hs, diaspora) != 0) {
+				outDate = GregorianDateFromTm(normalized);
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+void NextHolidayModule::UpdateThirdLine() const
 {
 	char buffer[100];
 	if (fShownGregorianDate)	// Gregorian date is shown
@@ -375,6 +478,120 @@ void NextHolidayModule::MessageReceived(BMessage* in) {
 			}
 			UpdateCurrentHoliday(fNextHolidayDate, Direction::PREVIOUS);
 			break;
+		case kDiasporaChanged:
+		{
+			// Recalculate using the selected Diaspora/Israel mode, preserving
+			// the currently selected holiday identity (not the offset/index,
+			// since holiday lists differ between modes).
+			const int selectedId = fSelectedHolidayId;
+			const GregorianDate selectedDate = fNextHolidayDate;
+			const int offset = fSelectedOffset;
+
+			GregorianDate resolvedDate;
+			if (selectedId != 0
+					&& FindHolidayByIdNearDate(selectedId, selectedDate, resolvedDate)) {
+				// Re-display the same (or equivalent) holiday at its date in the new mode.
+				fNextHolidayDate = resolvedDate;
+				fSelectedOffset = offset;
+				fPrevHolidayButton->SetEnabled(fSelectedOffset != 0);
+
+				// Update name/type from the resolved date in the current mode.
+				hdate_struct hs;
+				hdate_set_gdate(&hs,
+					resolvedDate.day, resolvedDate.month, resolvedDate.year);
+				const int diaspora = (fDiasporaCheckBox != nullptr
+					&& fDiasporaCheckBox->Value() == B_CONTROL_ON) ? 1 : 0;
+				int holiday = hdate_get_holyday(&hs, diaspora);
+				if (holiday == 0)
+					holiday = selectedId;
+				fSelectedHolidayId = holiday;
+
+				char buffer[100];
+				switch (holidayNames[holiday].first) {
+					case RELIGIOUS_MAJOR:
+						sprintf(buffer, B_TRANSLATE("Judaic Major")); break;
+					case RELIGIOUS_MINOR:
+						sprintf(buffer, B_TRANSLATE("Judaic minor")); break;
+					case TZOM:
+						sprintf(buffer, B_TRANSLATE("Religious Fast")); break;
+					case HOL_HAMOED:
+						sprintf(buffer, B_TRANSLATE("Chol HaMoed")); break;
+					case MINOR:
+						sprintf(buffer, B_TRANSLATE("Rememberance day")); break;
+					case CIVIL:
+						sprintf(buffer, B_TRANSLATE("Civil holiday")); break;
+					default:
+						sprintf(buffer, B_TRANSLATE("Not a holiday")); break;
+				}
+				fSecondLine->SetText(buffer);
+				fFirstLine->SetText(holidayNames[holiday].second);
+
+				int days = DaysBetween(fToday, fNextHolidayDate);
+				if (days == 0) {
+					fFourthLine->SetText(B_TRANSLATE("Tonight"));
+				} else if (days == 1) {
+					fFourthLine->SetText(B_TRANSLATE("Tomorrow"));
+				} else if (days == -1) {
+					sprintf(buffer, B_TRANSLATE("Yesterday"));
+					fFourthLine->SetText(buffer);
+				} else if (days > 1) {
+					sprintf(buffer, B_TRANSLATE("In %d days"), days);
+					fFourthLine->SetText(buffer);
+				} else {
+					sprintf(buffer, B_TRANSLATE("%d days ago"), -days);
+					fFourthLine->SetText(buffer);
+				}
+				UpdateThirdLine();
+			} else {
+				// Holiday not observed in this mode (e.g. 8th day Pesach in Israel
+				// / Acharon shel Pesach). Keep the selected holiday and recalculate
+				// the day difference relative to today for the same date.
+				fNextHolidayDate = selectedDate;
+				fSelectedHolidayId = selectedId;
+				fSelectedOffset = offset;
+				fPrevHolidayButton->SetEnabled(fSelectedOffset != 0);
+
+				char buffer[100];
+				if (holidayNames.count(selectedId)) {
+					switch (holidayNames[selectedId].first) {
+						case RELIGIOUS_MAJOR:
+							sprintf(buffer, B_TRANSLATE("Judaic Major")); break;
+						case RELIGIOUS_MINOR:
+							sprintf(buffer, B_TRANSLATE("Judaic minor")); break;
+						case TZOM:
+							sprintf(buffer, B_TRANSLATE("Religious Fast")); break;
+						case HOL_HAMOED:
+							sprintf(buffer, B_TRANSLATE("Chol HaMoed")); break;
+						case MINOR:
+							sprintf(buffer, B_TRANSLATE("Rememberance day")); break;
+						case CIVIL:
+							sprintf(buffer, B_TRANSLATE("Civil holiday")); break;
+						default:
+							sprintf(buffer, B_TRANSLATE("Not a holiday")); break;
+					}
+					fSecondLine->SetText(buffer);
+					fFirstLine->SetText(holidayNames[selectedId].second);
+				}
+
+				int days = DaysBetween(fToday, fNextHolidayDate);
+				if (days == 0) {
+					fFourthLine->SetText(B_TRANSLATE("Tonight"));
+				} else if (days == 1) {
+					fFourthLine->SetText(B_TRANSLATE("Tomorrow"));
+				} else if (days == -1) {
+					sprintf(buffer, B_TRANSLATE("Yesterday"));
+					fFourthLine->SetText(buffer);
+				} else if (days > 1) {
+					sprintf(buffer, B_TRANSLATE("In %d days"), days);
+					fFourthLine->SetText(buffer);
+				} else {
+					sprintf(buffer, B_TRANSLATE("%d days ago"), -days);
+					fFourthLine->SetText(buffer);
+				}
+				UpdateThirdLine();
+			}
+			break;
+		}
 		default:
 			BBox::MessageReceived(in);
 	}

@@ -18,7 +18,7 @@ NumbersTextControl::NumbersTextControl( uint allowedDigits,
 						const char* name,
 						const char* label,
 						const char* data,
-						BMessage* message = nullptr) :
+						BMessage* message) :
 		BTextControl(name, label, data, message),
 		fAllowedDigits(allowedDigits),
 		fSanitizing(false),
@@ -48,7 +48,7 @@ NumbersTextControl::NumbersTextControl(BMessage* in)
 }
 
 
-status_t NumbersTextControl::Archive(BMessage* out, bool deep = true)
+status_t NumbersTextControl::Archive(BMessage* out, bool deep)
 {
 	status_t toReturn = BTextControl::Archive(out, deep);
 	if (toReturn != B_OK) {
@@ -161,6 +161,25 @@ ConverterModuleView::ConverterModuleView(BRect frame) :
 	AddDragger();
 }
 
+ConverterModuleView::ConverterModuleView(BMessage* in)
+	: BBox(in)
+{
+	SetFlags(Flags() | B_WILL_DRAW | B_FULL_UPDATE_ON_RESIZE | B_PULSE_NEEDED);
+
+	// Rebuild the UI from scratch for a clean replicant state.
+	// (Archived children, if any, are removed to avoid duplicates.)
+	BView* child;
+	while ((child = ChildAt(0)) != nullptr) {
+		RemoveChild(child);
+		delete child;
+	}
+
+	Init();
+	AddDragger();
+	// Initial date upon loading from archive: current date.
+	InitializeDatesToToday();
+}
+
 void ConverterModuleView::Init()
 {
 	SetFlags(Flags() | B_WILL_DRAW | B_FULL_UPDATE_ON_RESIZE
@@ -244,6 +263,26 @@ void ConverterModuleView::AddDragger() {
 			B_FOLLOW_RIGHT | B_FOLLOW_BOTTOM,
 			B_WILL_DRAW);
 	this->AddChild(dragger);
+}
+
+status_t ConverterModuleView::Archive(BMessage* into, bool deep) const
+{
+	status_t toReturn = BBox::Archive(into, deep);
+	if (toReturn != B_OK) {
+		fprintf(stderr, "BBox::Archive -> %s\n", strerror(toReturn));
+		return toReturn;
+	}
+	into->AddString("add_on", "application/x-vnd.clockwork-app");
+	into->AddString("class", "ConverterModuleView");
+	return B_OK;
+}
+
+BArchivable* ConverterModuleView::Instantiate(BMessage* in)
+{
+	if (validate_instantiation(in, "ConverterModuleView")) {
+		return new ConverterModuleView(in);
+	}
+	return NULL;
 }
 
 void ConverterModuleView::AttachedToWindow()

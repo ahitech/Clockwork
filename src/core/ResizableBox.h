@@ -97,6 +97,9 @@ public:
 
 protected:
 	bool fBorderDraggingMode;
+	BPoint 	fDragStart;
+	BRect	fOriginalFrame;
+	enum Border fDragEdge;
 	Cursors* cursors; 
 	
 	virtual enum Border _IsCursorNearTheBorder(BPoint in);
