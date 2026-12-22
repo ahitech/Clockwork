@@ -121,6 +121,7 @@ void NextHolidayModule::Init()
 
 	fToday = GregorianDate(std::time(nullptr));
 	fSelectedOffset = 0;
+	fSelectedHolidayId = 0;
 
 	fPrevHolidayButton = new BButton("Prev Holiday", "<",
 		new BMessage(PrevHolidayMessage));
@@ -210,86 +211,115 @@ void NextHolidayModule::Pulse()
 			|| today.month != fToday.month
 			|| today.day != fToday.day) {
 		fToday = today;
-		fSelectedOffset = 0;
-		if (fUpdateOnMidnight->Value()) {
+		if (fUpdateOnMidnight != nullptr && fUpdateOnMidnight->Value()) {
+			// Recalculate to the nearest upcoming holiday for the new day.
+			fSelectedOffset = 0;
+			fDirection = Direction::NEXT;
+			if (fPrevHolidayButton != nullptr)
+				fPrevHolidayButton->SetEnabled(false);
 			UpdateCurrentHoliday(fToday, Direction::NEXT);
+		} else {
+			// Keep the selected holiday, but refresh the relative day label.
+			RefreshRelativeLabel();
 		}
 		Invalidate();
 	}
 }
 
-void NextHolidayModule::UpdateCurrentHoliday(GregorianDate fFrom, Direction dir)
+bool NextHolidayModule::IsDiaspora() const
 {
-	int holidayId = FindNextHolidayId(fFrom, dir);
-
-	if (holidayId == 0) {
-//		fFirstLine->SetText(B_TRANSLATE("No holiday found"));
-		return;
-	}
+	return fDiasporaCheckBox != nullptr
+		&& fDiasporaCheckBox->Value() == B_CONTROL_ON;
 }
 
-int NextHolidayModule::FindNextHolidayId(const GregorianDate& from, Direction direction) const
-{	
+void NextHolidayModule::UpdateCurrentHoliday(GregorianDate from, Direction dir)
+{
+	GregorianDate holidayDate;
+	int holidayId = FindNextHolidayId(from, dir, holidayDate);
+	if (holidayId == 0)
+		return;
+
+	DisplayHoliday(holidayDate, holidayId);
+}
+
+int NextHolidayModule::FindNextHolidayId(const GregorianDate& from,
+	Direction direction, GregorianDate& outDate) const
+{
 	struct tm tempTM = TMFromGregorianDate(from);
-	time_t	timeSinceEpoch;
-	int holiday = 0;
-	char buffer[30];
 	hdate_struct tempHDate;
-	const int diaspora = (fDiasporaCheckBox != nullptr
-		&& fDiasporaCheckBox->Value() == B_CONTROL_ON) ? 1 : 0;
-	
-	do
-	{
-		int dateChange = 0;
-		if (direction == Direction::PREVIOUS) {
-			dateChange = -1;
-		} else if (direction == Direction::NEXT) {
-			dateChange = 1;
-		}
-		tempTM.tm_mday += dateChange;
+	const int diaspora = IsDiaspora() ? 1 : 0;
+	const int dateChange = (direction == Direction::PREVIOUS) ? -1 : 1;
 
-		timeSinceEpoch = mktime(&tempTM);
+	// Include the 'from' date itself (important when searching from today),
+	// then step forward/backward until a holiday is found.
+	for (int steps = 0; steps < 4000; steps++) {
+		time_t timeSinceEpoch = mktime(&tempTM);
+		struct tm normalized;
+		localtime_r(&timeSinceEpoch, &normalized);
+
 		hdate_set_gdate(&tempHDate,
-						tempTM.tm_mday,
-						tempTM.tm_mon + 1,
-						tempTM.tm_year + 1900);
-		holiday = hdate_get_holyday (&tempHDate, diaspora);
-	} while (holiday == 0);
-	
-	HebrewDate Hdate(tempHDate.hd_year, tempHDate.hd_mon, tempHDate.hd_day);
-	
-	
-	fNextHolidayDate = fJewishCalendar.ToGregorianDate(Hdate);
-		
-	switch (holidayNames[holiday].first) {
-		case RELIGIOUS_MAJOR:
-			sprintf(buffer, B_TRANSLATE("Judaic Major"));
-			break;
-		case RELIGIOUS_MINOR:
-			sprintf(buffer, B_TRANSLATE("Judaic minor"));
-			break;
-		case TZOM:
-			sprintf(buffer, B_TRANSLATE("Religious Fast"));
-			break;
-		case HOL_HAMOED:
-			sprintf(buffer, B_TRANSLATE("Chol HaMoed"));
-			break;
-		case MINOR:
-			sprintf(buffer, B_TRANSLATE("Rememberance day"));
-			break;
-		case CIVIL:
-			sprintf(buffer, B_TRANSLATE("Civil holiday"));
-			break;
-		default:
-			sprintf(buffer, B_TRANSLATE("Not a holiday"));
-			break;
-	};
-	fSecondLine->SetText(buffer);
-			
+			normalized.tm_mday,
+			normalized.tm_mon + 1,
+			normalized.tm_year + 1900);
+		int holiday = hdate_get_holyday(&tempHDate, diaspora);
+		if (holiday != 0) {
+			outDate = GregorianDateFromTm(normalized);
+			return holiday;
+		}
 
-	fFirstLine->SetText(holidayNames[holiday].second);
-	
-	
+		tempTM = normalized;
+		tempTM.tm_mday += dateChange;
+	}
+
+	return 0;
+}
+
+void NextHolidayModule::DisplayHoliday(const GregorianDate& holidayDate,
+	int holidayId)
+{
+	fNextHolidayDate = holidayDate;
+	fSelectedHolidayId = holidayId;
+
+	char buffer[100];
+	auto it = holidayNames.find(holidayId);
+	if (it != holidayNames.end()) {
+		switch (it->second.first) {
+			case RELIGIOUS_MAJOR:
+				sprintf(buffer, B_TRANSLATE("Judaic Major"));
+				break;
+			case RELIGIOUS_MINOR:
+				sprintf(buffer, B_TRANSLATE("Judaic minor"));
+				break;
+			case TZOM:
+				sprintf(buffer, B_TRANSLATE("Religious Fast"));
+				break;
+			case HOL_HAMOED:
+				sprintf(buffer, B_TRANSLATE("Chol HaMoed"));
+				break;
+			case MINOR:
+				sprintf(buffer, B_TRANSLATE("Rememberance day"));
+				break;
+			case CIVIL:
+				sprintf(buffer, B_TRANSLATE("Civil holiday"));
+				break;
+			default:
+				sprintf(buffer, B_TRANSLATE("Not a holiday"));
+				break;
+		}
+		fSecondLine->SetText(buffer);
+		fFirstLine->SetText(it->second.second);
+	} else {
+		fSecondLine->SetText("");
+		fFirstLine->SetText(B_TRANSLATE("Unknown holiday"));
+	}
+
+	RefreshRelativeLabel();
+	UpdateThirdLine();
+}
+
+void NextHolidayModule::RefreshRelativeLabel()
+{
+	char buffer[100];
 	// Always show the difference relative to today's date.
 	int days = DaysBetween(fToday, fNextHolidayDate);
 	if (days == 0) {
@@ -306,9 +336,7 @@ int NextHolidayModule::FindNextHolidayId(const GregorianDate& from, Direction di
 		sprintf(buffer, B_TRANSLATE("%d days ago"), -days);
 		fFourthLine->SetText(buffer);
 	}
-	UpdateThirdLine();
-	return holiday;
-}		
+}
 		
 void NextHolidayModule::UpdateThirdLine() const
 {
@@ -386,19 +414,20 @@ void NextHolidayModule::MessageReceived(BMessage* in) {
 		case NextHolidayMessage:
 			fSelectedOffset++;
 			UpdateCurrentHoliday(fNextHolidayDate, Direction::NEXT);
-			fPrevHolidayButton->SetEnabled(true);
+			if (fPrevHolidayButton != nullptr)
+				fPrevHolidayButton->SetEnabled(true);
 			break;
 		case PrevHolidayMessage:
 			fSelectedOffset--;
-			if (fSelectedOffset == 0) {
-				fPrevHolidayButton->SetEnabled(false);
-			}
+			if (fPrevHolidayButton != nullptr)
+				fPrevHolidayButton->SetEnabled(fSelectedOffset != 0);
 			UpdateCurrentHoliday(fNextHolidayDate, Direction::PREVIOUS);
 			break;
 		case kDiasporaChanged:
 		{
 			// Toggling Diaspora resets to the holiday closest to the current
 			// date, then all calculations use the current Diaspora setting.
+			fToday = GregorianDate(std::time(nullptr));
 			fSelectedOffset = 0;
 			fDirection = Direction::NEXT;
 			fPrevHolidayButton->SetEnabled(false);

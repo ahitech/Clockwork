@@ -53,19 +53,22 @@ public:
     virtual void Pulse();
     virtual void MessageReceived (BMessage* in);
     
-    // TODO:
-    void UpdateCurrentHoliday(GregorianDate, Direction);
-    
 
 private:
 	void Init();
 	void AddDragger();
-	int FindNextHolidayId(const GregorianDate& from, Direction) const;
+	bool IsDiaspora() const;
+	int FindNextHolidayId(const GregorianDate& from, Direction direction,
+		GregorianDate& outDate) const;
+	void DisplayHoliday(const GregorianDate& holidayDate, int holidayId);
+	void RefreshRelativeLabel();
+	void UpdateCurrentHoliday(GregorianDate from, Direction dir);
 	void UpdateThirdLine() const;
 	
 	GregorianDate fToday;
-	mutable GregorianDate	fNextHolidayDate;
+	GregorianDate fNextHolidayDate;
 	int fSelectedOffset;	// 0 - nearest holiday, 1 - next, etc.
+	int fSelectedHolidayId;
 	JewishCalendar fJewishCalendar;
 	rgb_color fViewColor;
 	
