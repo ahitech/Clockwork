@@ -413,7 +413,7 @@ void NextHolidayModule::MessageReceived(BMessage* in) {
 			break;
 		case NextHolidayMessage:
 			fSelectedOffset++;
-			UpdateCurrentHoliday(fNextHolidayDate, Direction::NEXT);
+			UpdateCurrentHoliday(AddDays(fNextHolidayDate, 1), Direction::NEXT);
 			if (fPrevHolidayButton != nullptr)
 				fPrevHolidayButton->SetEnabled(true);
 			break;
@@ -421,7 +421,7 @@ void NextHolidayModule::MessageReceived(BMessage* in) {
 			fSelectedOffset--;
 			if (fPrevHolidayButton != nullptr)
 				fPrevHolidayButton->SetEnabled(fSelectedOffset != 0);
-			UpdateCurrentHoliday(fNextHolidayDate, Direction::PREVIOUS);
+			UpdateCurrentHoliday(AddDays(fNextHolidayDate, -1), Direction::PREVIOUS);
 			break;
 		case kDiasporaChanged:
 		{

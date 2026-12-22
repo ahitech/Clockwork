@@ -28,7 +28,7 @@ class MoonModule : public BBox {
 		uint		day;
 		uint		monthDays;
 		
-		BBitmap*	LoadMoonPicture(const char* filePath);
+		BBitmap*	LoadMoonPicture();
 		void 		DrawMoonPicture();
 		unsigned int	GetHebrewDate();
 		unsigned int	GetTotalDaysInCurrentHebrewMonth();

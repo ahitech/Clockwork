@@ -42,12 +42,17 @@ TodayModuleView::TodayModuleView(BMessage* in) :
 {
 	SetFlags(Flags() | B_PULSE_NEEDED | B_WILL_DRAW | B_FULL_UPDATE_ON_RESIZE);
 	Init();
+	AddDragger();
 	// Keep opaque colors so the view background is properly cleared when
 	// redrawing (important for replicants on the Desktop).
-	contentView->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
-	contentView->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
-	fTodayStringView->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
-	fTodayStringView->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	if (contentView != nullptr) {
+		contentView->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+		contentView->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	}
+	if (fTodayStringView != nullptr) {
+		fTodayStringView->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+		fTodayStringView->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	}
 	UpdateContent();
 }
 

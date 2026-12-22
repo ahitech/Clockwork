@@ -39,8 +39,12 @@ NumbersTextControl::NumbersTextControl(BMessage* in)
 {
 	if (in->FindInt32("Allowed Digits", (int32*)(&fAllowedDigits)) != B_OK)
 		fAllowedDigits = 4;
-	if (in->FindString("String to replace", buffer) != B_OK)
+	const char* replace = nullptr;
+	if (in->FindString("String to replace", &replace) == B_OK && replace != nullptr)
+		strncpy(buffer, replace, sizeof(buffer) - 1);
+	else
 		buffer[0] = '\0';
+	buffer[sizeof(buffer) - 1] = '\0';
 	if (in->FindInt32("Max Value", &fMaxValue) != B_OK)
 		fMaxValue = 0;
 	if (in->FindInt32("Min Value", &fMinValue) !=  B_OK)
@@ -302,10 +306,10 @@ void ConverterModuleView::AttachedToWindow()
 	fToGregorian->SetTarget(this);
 	fToHebrew->SetTarget(this);
 	
-	fHMonths->SetTargetForItems(this);
-	fGMonths->SetTargetForItems(this);
-	fHDays->SetTargetForItems(this);
-	fGDays->SetTargetForItems(this);
+	if (fHMonths) fHMonths->SetTargetForItems(this);
+	if (fGMonths) fGMonths->SetTargetForItems(this);
+	if (fHDays) fHDays->SetTargetForItems(this);
+	if (fGDays) fGDays->SetTargetForItems(this);
 	
 	toSend = new BMessage(HEBREW_YEAR_CHG);
 	toSend->AddInt32("Year", fHebrewDate.Year());
@@ -334,38 +338,25 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 			break;
 		case GREGORIAN_DAY_CHG:
 		{
-			printf("Gregorian day was changed!\n");
-			int32 newDay;
-			in->FindInt32("Day", &newDay);
+			int32 newDay = 0;
+			if (in->FindInt32("Day", &newDay) != B_OK)
+				break;
 			fGregorianDate.day = newDay;
-			fprintf(stderr, "New day is %d\n", newDay);
-			fflush(stderr);
 			break;
 		}
 		case HEBREW_DAY_CHG:
 		{
-			printf("Hebrew day was changed!\n");
-			int32 newDay;
-			in->FindInt32("Day", &newDay);
+			int32 newDay = 0;
+			if (in->FindInt32("Day", &newDay) != B_OK)
+				break;
 			fHebrewDate.SetDay(newDay);
-			fprintf(stderr, "New day is %d\n", newDay);
-			fflush(stderr);
 			break;
 		}
 		case GREGORIAN_YEAR_CHG:
 		{
-			int32 newYear;
-			in->FindInt32("Year", &newYear);
-//			if (newYear / 1000.0f < 1)	// Only 3 or less digits in year
-//			{
-//				char buffer[10];
-//				newYear += 1000;
-//				sprintf(buffer, "%04d", newYear);
-//				fGYear->SetText(buffer);
-//			}
-			char buffer[10];
-			sprintf(buffer, "%04d", newYear);			
-			fprintf(stderr, "New year is %s\n", buffer);
+			int32 newYear = 0;
+			if (in->FindInt32("Year", &newYear) != B_OK)
+				break;
 			fGregorianDate.year = newYear;
 			BuildGregorianMonthsMenu();
 			BuildGregorianDaysMenus(newYear, fGregorianDate.month);
@@ -373,23 +364,17 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 		}
 		case HEBREW_YEAR_CHG:
 		{
-			int32 newYear;
-			in->FindInt32("Year", &newYear);
-//			while (newYear / 1000.0f < 5)	// Years long in the past
-//			{
-//				newYear += 1000;
-//			}
-			char buffer[10];
-			sprintf(buffer, "%04d", newYear);
-			
-//			fprintf(stderr, "New year is %s\n", buffer);
+			int32 newYear = 0;
+			if (in->FindInt32("Year", &newYear) != B_OK)
+				break;
 			fHebrewDate.SetYear(newYear);
 			BuildHebrewMonthsMenu(newYear);
+			BuildHebrewDaysMenus(fHebrewDate.Year(), fHebrewDate.Month());
 			break;
 		}
 		case GREGORIAN_MONTH_CHG:
 		{
-			int newMonth;
+			int32 newMonth = 0;
 			if (B_OK != in->FindInt32("Month", &newMonth) ||
 				newMonth < 1 ||
 				newMonth > 12)
@@ -397,24 +382,20 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 				return;
 			}
 
-			fGregorianDate.month = newMonth;
-			fprintf(stderr, "New month is '%d'\n", fGregorianDate.month);
-			fflush(stderr);
+			fGregorianDate.month = (uint)newMonth;
 			BuildGregorianDaysMenus(fGregorianDate.year,
 				fGregorianDate.month);
 			break;
 		}
 		case HEBREW_MONTH_CHG:
 		{
-			int newMonth;
+			int32 newMonth = 0;
 			if (B_OK != in->FindInt32("Month", &newMonth) ||
 				newMonth < 1 ||
-				newMonth > 12)
+				newMonth > 14)
 			{
 				return;
 			}
-			fprintf(stderr, "New month is '%d'\n", newMonth);
-			fflush(stderr);
 			fHebrewDate.SetMonth(newMonth);
 			BuildHebrewDaysMenus(fHebrewDate.Year(), fHebrewDate.Month());
 			break;
@@ -427,9 +408,7 @@ void ConverterModuleView::MessageReceived(BMessage* in) {
 void ConverterModuleView::InitializeDatesToToday()
 {
 	fGregorianDate = GregorianDate(std::time(nullptr));
-//	fHebrewDate = fJewishCalendar.ToHebrewDate(fGregorianDate);
 	SetToGregorianDate(fGregorianDate);
-	SetToHebrewDate(fHebrewDate);
 	this->Invalidate();
 }
 
@@ -440,7 +419,9 @@ void ConverterModuleView::SetToHebrewDate(HebrewDate in)
 	sprintf(buffer, "%4d", fGregorianDate.year);
 	fGYear->SetText(buffer);
 	BuildGregorianMonthsMenu();
-	fGMonth->Menu()->FindItem(GregorianMonthNames[fGregorianDate.month].String())->SetMarked(true);
+	BMenuItem* item = fGMonths ? fGMonths->FindItem(GregorianMonthNames[fGregorianDate.month].String()) : nullptr;
+	if (item != nullptr)
+		item->SetMarked(true);
 	BuildGregorianDaysMenus((uint)fGregorianDate.year, (uint)fGregorianDate.month);
 	SelectDay(fGDays, fGregorianDate.day);
 }
@@ -496,10 +477,6 @@ void ConverterModuleView::BuildHebrewMonthsMenu(uint hebrewYear)
 {
 	BMenuItem* monthItem;
 	ClearMenu(fHMonths);
-//	int selectedItem = FindCurrentlySelectedItem(fHMonths, "Month");
-//	fprintf(stderr, "Currently selected month is %s (%d).\n", JewishMonths[selectedItem].name.String(), selectedItem);
-//			fflush(stderr);
-//	if (selectedItem == -1) { selectedItem = 1; }
 
 	// Hebrew months menu
 	for (int i = 1; i <= 14; i++) {
@@ -507,26 +484,24 @@ void ConverterModuleView::BuildHebrewMonthsMenu(uint hebrewYear)
 			BMessage* toSend = new BMessage(HEBREW_MONTH_CHG);
 			toSend->AddInt32("Month", i);
 			monthItem = new BMenuItem(JewishMonths[i].name.String(), toSend);
-//			fprintf(stderr, "Creating menuItem for month %s (%d).\n", JewishMonths[i].name.String(), i);
-//			fflush(stderr);
 			fHMonths->AddItem(monthItem);
 			if (fHebrewDate.Month() == i) {
-//				fprintf(stderr, "\tSelecting month %s (%d).\n", JewishMonths[i].name.String(), i);
-//				fflush(stderr);
 				monthItem->SetMarked(true);
 			}
-		} else {
-//			fprintf(stderr, "It looks like month %d (%s) is not valid.\n",
-//				i,
-//				JewishMonths[i].name.String());
 		}
 	}
-//	if (Window() != nullptr) {
-//		status_t status = fHMonths->SetTargetForItems(this);
-//		fprintf(stderr, "SetTargetForItems fHMonths: %s\n", strerror(status));
-//	} else {
-//		fprintf(stderr, "No Window yet, cannot set fHMonths menu item targets\n");
-//	}
+	if (fHMonths->FindMarked() == nullptr && fHMonths->CountItems() > 0) {
+		BMenuItem* first = fHMonths->ItemAt(0);
+		if (first) {
+			first->SetMarked(true);
+			int32 month = 0;
+			if (first->Message() && first->Message()->FindInt32("Month", &month) == B_OK)
+				fHebrewDate.SetMonth(month);
+		}
+	}
+	if (Window() != nullptr && fHMonths != nullptr) {
+		fHMonths->SetTargetForItems(this);
+	}
 }
 
 /**
@@ -556,13 +531,7 @@ void ConverterModuleView::BuildGregorianMonthsMenu() {
 	BMenuItem* monthItem;
 	BMessage* message;
 
-	// Basically, here I would clear the menu and recreate it,
-	// but since in gregorian calendar all years have the same months,
-	// I'm going to reuse current menu.
 	ClearMenu(fGMonths);
-	
-//	int selectedItem = FindCurrentlySelectedItem(fGMonths, "Month");
-//	if (selectedItem == -1) { selectedItem = 1; }
 	
 	// Gregorian menu
 	for (int i=1; i<=12; i++) {
@@ -570,15 +539,12 @@ void ConverterModuleView::BuildGregorianMonthsMenu() {
 		message->AddInt32("Month", i);
 		monthItem = new BMenuItem(GregorianMonthNames[i].String(), message);
 		fGMonths->AddItem(monthItem);
-		if (fGregorianDate.month == i) {
+		if ((int)fGregorianDate.month == i) {
 			monthItem->SetMarked(true);
 		}
 	}
-	if (Window() != nullptr) {
-		status_t status = fGMonths->SetTargetForItems(this);
-//		fprintf(stderr, "SetTargetForItems fGMonths: %s\n", strerror(status));
-	} else {
-//		fprintf(stderr, "No Window yet, cannot set fGMonths menu item targets\n");
+	if (Window() != nullptr && fGMonths != nullptr) {
+		fGMonths->SetTargetForItems(this);
 	}
 }
 
@@ -586,7 +552,8 @@ void ConverterModuleView::BuildHebrewDaysMenus(uint hebrewYear, uint hebrewMonth
 {	
 	BMenuItem* dayItem;
 	int selectedItem = FindCurrentlySelectedItem(fHDays, "Day");
-	if (selectedItem == -1) { selectedItem = 1; }
+	if (selectedItem == -1) { selectedItem = fHebrewDate.Day(); }
+	if (selectedItem <= 0) { selectedItem = 1; }
 	ClearMenu(fHDays);
 	int limit = fJewishCalendar.DaysInHebrewMonth(hebrewYear, hebrewMonth);
 	char buffer[10];
@@ -601,16 +568,18 @@ void ConverterModuleView::BuildHebrewDaysMenus(uint hebrewYear, uint hebrewMonth
 		}
 	}
 	if (fHDays->FindMarked() == nullptr) {
-		dayItem = fHDays->ItemAt(0);
+		dayItem = fHDays->ItemAt(limit > 0 ? limit - 1 : 0);
 		if (dayItem != nullptr) {
 			dayItem->SetMarked(true);
 		}
 	}
-	if (Window() != nullptr) {
-		status_t status = fHDays->SetTargetForItems(this);
-		fprintf(stderr, "SetTargetForItems fHDays: %s\n", strerror(status));
-	} else {
-		fprintf(stderr, "No Window yet, cannot set menu item targets\n");
+	if (BMenuItem* marked = fHDays->FindMarked()) {
+		int32 day = 0;
+		if (marked->Message() && marked->Message()->FindInt32("Day", &day) == B_OK)
+			fHebrewDate.SetDay(day);
+	}
+	if (Window() != nullptr && fHDays != nullptr) {
+		fHDays->SetTargetForItems(this);
 	}
 }
 
@@ -643,7 +612,8 @@ void ConverterModuleView::BuildGregorianDaysMenus(uint year, uint month)
 {
 	BMenuItem* dayItem;
 	int selectedItem = FindCurrentlySelectedItem(fGDays, "Day");
-	if (selectedItem == -1) { selectedItem = 1; }
+	if (selectedItem == -1) { selectedItem = (int)fGregorianDate.day; }
+	if (selectedItem <= 0) { selectedItem = 1; }
 	ClearMenu(fGDays);
 	int limit = fJewishCalendar.DaysInGregorianMonth(year, month);
 	char buffer[10];
@@ -658,25 +628,25 @@ void ConverterModuleView::BuildGregorianDaysMenus(uint year, uint month)
 		}
 	}
 	if (fGDays->FindMarked() == nullptr) {
-		dayItem = fGDays->ItemAt(0);
+		dayItem = fGDays->ItemAt(limit > 0 ? limit - 1 : 0);
 		if (dayItem != nullptr) {
 			dayItem->SetMarked(true);
 		}
 	}
-	if (Window() != nullptr) {
-		status_t status = fGDays->SetTargetForItems(this);
-		fprintf(stderr, "SetTargetForItems fGDays: %s\n", strerror(status));
-	} else {
-		fprintf(stderr, "No Window yet, cannot set menu item targets\n");
+	if (BMenuItem* marked = fGDays->FindMarked()) {
+		int32 day = 0;
+		if (marked->Message() && marked->Message()->FindInt32("Day", &day) == B_OK)
+			fGregorianDate.day = (uint)day;
+	}
+	if (Window() != nullptr && fGDays != nullptr) {
+		fGDays->SetTargetForItems(this);
 	}
 }
 
 void ConverterModuleView::ClearMenu(BMenu* in)
 {
 	if (in == nullptr) return;
-	BMenuItem* item = (BMenuItem*)(0x1000);
-	while (item != nullptr) {
-		item = in->RemoveItem(0);
-		free(item);
+	while (BMenuItem* item = in->RemoveItem((int32)0)) {
+		delete item;
 	}
 }

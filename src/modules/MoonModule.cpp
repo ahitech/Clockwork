@@ -1,7 +1,10 @@
 
+#include <Application.h>
 #include <Catalog.h>
 #include <Entry.h>
+#include <Path.h>
 #include <Rect.h>
+#include <Roster.h>
 #include <TranslationUtils.h>
 
 #include <math.h>
@@ -9,6 +12,7 @@
 
 #include "MoonModule.h"
 #include "../core/HebrewDate.h"
+#include "../core/JewishCalendar.h"
 
 #undef B_TRANSLATION_CONTEXT
 #define B_TRANSLATION_CONTEXT "Moon Module"
@@ -39,16 +43,15 @@ MoonModule::MoonModule (BMessage* in) :
 void MoonModule::Init() {
 	SetViewColor(B_TRANSPARENT_COLOR);
 	SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
-	fMoonPicture = LoadMoonPicture("/boot/home/Development/Clockwork/Moon.png");
+	fMoonPicture = LoadMoonPicture();
 	this->SetLabel(B_TRANSLATE("Current moon phase"));	
 	day = GetHebrewDate();
 	monthDays = GetTotalDaysInCurrentHebrewMonth();
-	DrawMoonPicture();
 }
 
 MoonModule::~MoonModule() {
-	if (fMoonPicture != nullptr) {
-	}
+	delete fMoonPicture;
+	fMoonPicture = nullptr;
 }
 
 BArchivable* MoonModule::Instantiate (BMessage* in) {
@@ -61,7 +64,6 @@ BArchivable* MoonModule::Instantiate (BMessage* in) {
 status_t MoonModule::Archive(BMessage* out, bool deep) const
 {
 	status_t toReturn = BBox::Archive(out, deep);
-	fprintf(stderr, "BBox::Archive -> %s\n", strerror(toReturn));
 	if (toReturn != B_OK) { return toReturn; }
 	out->AddString("add_on", "application/x-vnd.clockwork-app");
 	out->AddString("class", "MoonModule");
@@ -78,40 +80,63 @@ void MoonModule::AddDragger() {
 	this->AddChild(dragger);
 }
 
-BBitmap* MoonModule::LoadMoonPicture(const char* filePath)
+BBitmap* MoonModule::LoadMoonPicture()
 {
-	BEntry entry(filePath);
-	if (!entry.Exists()) {
-		fprintf(stderr,
-				"Error: file with moon pic (%s) is not found!\n",
-				filePath);
-		return NULL;
+	const char* candidates[] = {
+		"Moon.png",
+		"./Moon.png",
+		nullptr
+	};
+
+	BPath appPath;
+	app_info info;
+	BString appDirCandidate;
+	if (be_app != nullptr
+			&& be_app->GetAppInfo(&info) == B_OK) {
+		BEntry appEntry(&info.ref);
+		if (appEntry.GetPath(&appPath) == B_OK) {
+			BPath dir;
+			if (appPath.GetParent(&dir) == B_OK) {
+				BPath imagePath(dir);
+				if (imagePath.Append("Moon.png") == B_OK) {
+					appDirCandidate = imagePath.Path();
+				}
+			}
+		}
 	}
-	BBitmap* bitmap = BTranslationUtils::GetBitmap(filePath);
-	if (nullptr == bitmap) {
-		fprintf(stderr,
-				"Error: could not decode the image!\n");
+
+	// Try common locations: current working dir and the app's directory.
+	if (appDirCandidate.Length() > 0) {
+		BEntry entry(appDirCandidate.String());
+		if (entry.Exists()) {
+			BBitmap* bitmap = BTranslationUtils::GetBitmap(appDirCandidate.String());
+			if (bitmap != nullptr)
+				return bitmap;
+		}
 	}
-	return bitmap;
+
+	for (int i = 0; candidates[i] != nullptr; i++) {
+		BEntry entry(candidates[i]);
+		if (!entry.Exists())
+			continue;
+		BBitmap* bitmap = BTranslationUtils::GetBitmap(candidates[i]);
+		if (bitmap != nullptr)
+			return bitmap;
+	}
+
+	return nullptr;
 }
 
 
 void MoonModule::Draw(BRect updateRect) {
-	rgb_color ui_color = HighColor();
-	SetHighColor(ViewColor());
-	FillRect(this->Bounds());
-	SetHighColor(ui_color);
 	BBox::Draw(updateRect);
-	if (fMoonPicture) DrawMoonPicture();
+	DrawMoonPicture();
 }
 
 void MoonModule::DrawMoonPicture()
 {
-	if (fMoonPicture == nullptr) {
-		fprintf(stderr,
-				"Error: picture doesn't exist!\n");
+	if (fMoonPicture == nullptr)
 		return;
-	}
 	BRect bounds = this->Bounds(); 
 	bounds.InsetBy(10, 20);
 	float minSide = (bounds.Width() > bounds.Height()) ?
@@ -148,8 +173,9 @@ unsigned int	MoonModule::GetHebrewDate()
 unsigned int	MoonModule::GetTotalDaysInCurrentHebrewMonth()
 {
 	HebrewDate hDate(std::time(nullptr), true);
-	unsigned int toReturn = hDate.TotalDaysInThisMonth();
-	return toReturn;
+	JewishCalendar cal;
+	int days = cal.DaysInHebrewMonth((uint)hDate.Year(), (uint)hDate.Month());
+	return (days > 0) ? (unsigned int)days : 29;
 }
 
 BShape*
@@ -243,6 +269,8 @@ void MoonModule::Pulse() {
 	uint newDaysInMonth = GetTotalDaysInCurrentHebrewMonth();
 	if (newDay != day ||
 		newDaysInMonth != monthDays) {
+		day = newDay;
+		monthDays = newDaysInMonth;
 		Invalidate();
 	}
 }
